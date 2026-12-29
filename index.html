@@ -789,8 +789,8 @@ import {initializeFirestore,persistentLocalCache,collection,doc,setDoc,deleteDoc
 const CFG={apiKey:"AIzaSyCc8kL97Nbk1jSmZSFMyS1_LqHHffmHenM",authDomain:"planner-643c3.firebaseapp.com",projectId:"planner-643c3",appId:"1:218175879443:web:21410d6f8913856e2f42e6"};
 // ===================================================
 const q=s=>document.querySelector(s),auth_=q('#auth'),msg=t=>{const e=q('#amsg');e.textContent=t;tr(e)};
-const ERR={'auth/invalid-credential':'Sai email hoặc mật khẩu.','auth/invalid-email':'Email không hợp lệ.','auth/operation-not-allowed':'Chưa bật Email/Password trong Firebase Authentication.','auth/unauthorized-domain':'Thêm tên miền của web vào Authentication > Settings > Authorized domains.','auth/too-many-requests':'Thử quá nhiều lần, đợi một lát rồi thử lại.'};
-let MIG=false;q('#skip').onclick=()=>{MIG=false;auth_.classList.add('hide')};
+const ERR={'auth/invalid-credential':'Sai email hoặc mật khẩu.','permission-denied':'Firebase đang chặn quyền đọc/ghi: cần cập nhật Rules.','auth/invalid-email':'Email không hợp lệ.','auth/operation-not-allowed':'Chưa bật Email/Password trong Firebase Authentication.','auth/unauthorized-domain':'Thêm tên miền của web vào Authentication > Settings > Authorized domains.','auth/too-many-requests':'Thử quá nhiều lần, đợi một lát rồi thử lại.'};
+q('#skip').onclick=()=>{auth_.classList.add('hide')};
 q('#af').addEventListener('submit',e=>e.preventDefault());
 q('#exp').onclick=async()=>{const o={...S.items};for(const f of new Set(all().flatMap(x=>fidsIn(x.doc)))){if(o['f_'+f+'_0'])continue;const d=await getData(f);if(d)blobParts(f,d).forEach(p=>o[p.id]=p)}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(o)],{type:'application/json'}));a.download='planner-'+today+'.json';a.click()};
 q('#imp').onclick=()=>q('#impf').click();
@@ -806,7 +806,7 @@ function syncModal(){const m=q('#modal');m.innerHTML=`<div class="mbox te"><div 
  <div class="mu">Mở link web này trên máy nào cũng tự đồng bộ.</div>
  <div class="mu" style="margin-top:8px">Chuyển dữ liệu cũ từ tài khoản email (làm một lần)</div><div class="mh"><button class="btn" id="migrate" type="button">Đăng nhập email cũ để chuyển dữ liệu</button></div></div>`;
  m.classList.remove('hide');tr(m);
- q('#migrate').onclick=()=>{MIG=true;m.classList.add('hide');m.innerHTML='';auth_.classList.remove('hide')}}
+ q('#migrate').onclick=()=>{m.classList.add('hide');m.innerHTML='';auth_.classList.remove('hide')}}
 q('#sync').onclick=syncModal;
 if(!CFG.apiKey.startsWith('DÁN')){
  const app=initializeApp(CFG),auth=getAuth(app),db=initializeFirestore(app,{localCache:persistentLocalCache()});let unsub=null,first=true;
@@ -823,9 +823,13 @@ if(!CFG.apiKey.startsWith('DÁN')){
   const col=colOf(code),have=new Set((await getDocs(col)).docs.map(d=>d.id));
   for(const it of Object.values(mine))if(it&&it.id&&!have.has(it.id))await setDoc(doc(col,it.id),it);
   localStorage.setItem(F,'1')}catch(e){}})();
- const go=fn=>{MIG=true;fn(auth,q('#ae').value.trim(),q('#ap').value).catch(e=>msg(ERR[e.code]||e.code))};
- q('#login').onclick=()=>go(signInWithEmailAndPassword);
- onAuthStateChanged(auth,async u=>{if(!u||!MIG)return;MIG=false;try{const sn=await getDocs(collection(db,'users',u.uid,'items')),col=colOf(code);let n=0;for(const d of sn.docs){await setDoc(doc(col,d.id),d.data());n++}auth_.classList.add('hide');msg('');alert(TS('Đã chuyển {n} mục vào mã đồng bộ của thiết bị này.').replace('{n}',n))}catch(e){msg(ERR[e.code]||e.code)}try{await signOut(auth)}catch(x){}})
+ /* chuyển ngay sau khi đăng nhập: onAuthStateChanged không chạy lại nếu máy còn nhớ tài khoản này */
+ q('#login').onclick=async()=>{const bt=q('#login');bt.disabled=true;msg('…');try{
+  const u=(await signInWithEmailAndPassword(auth,q('#ae').value.trim(),q('#ap').value)).user;
+  const sn=await getDocs(collection(db,'users',u.uid,'items')),col=colOf(code),have=new Set((await getDocs(col)).docs.map(d=>d.id));let n=0;
+  for(const d of sn.docs)if(!have.has(d.id)){await setDoc(doc(col,d.id),d.data());n++}
+  auth_.classList.add('hide');msg('');alert(TS('Đã chuyển {n} mục vào mã đồng bộ của thiết bị này.').replace('{n}',n));await signOut(auth)
+ }catch(e){msg(ERR[e.code]||e.code||e.message)}bt.disabled=false};
 }
 </script>
 <script>if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}))</script>
